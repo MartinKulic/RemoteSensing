@@ -9,6 +9,8 @@ from torch import nn
 import rasterio as rio
 from torch.utils.data import Dataset, DataLoader
 
+from MachineLearning.RNN_demo import LEARNING_RATE
+
 TRAIN_PATH = "/home/main/repositories/RemoteSensing/MachineLearning/dataset/train.csv"
 VALID_PATH = "/home/main/repositories/RemoteSensing/MachineLearning/dataset/valid.csv"
 SPECTRAIL_INVENTORY = "/home/main/repositories/RemoteSensing/Qarterly_mosaics_30m_VelkaFatra/inventory.csv"
@@ -185,8 +187,13 @@ class MyGRU(nn.Module):
 
 #-----------------------------------------------
 
+
 if __name__ == "__main__":
-    EPOCHS = 30
+    EPOCHS = 100
+    LEARNING_RATE = 0.0005
+    patience = 0
+    PATIENCE_MAX = 10
+
     curTime = datetime.now()
 
     BASE_DIR = Path("/home/main/repositories/RemoteSensing/MachineLearning/") / f"Model_{curTime.strftime("%Y%m%d%H%M%S")}"
@@ -208,18 +215,27 @@ if __name__ == "__main__":
 
     loss_fn = nn.BCEWithLogitsLoss()
     model = MyGRU(loss_fn).to(device)
-    optimalizer = torch.optim.Adam(model.parameters(), lr=0.002)
+    optimalizer = torch.optim.Adam(model.parameters(), lr=LEARNING_RATE)
 
 
     best_valid = -1
 
     print("\nEvaluating...")
-    # avg_vloss, vcorrect, vpreds, vtrues = model.evaluate(dataloaderValid)
-    # vacc = vcorrect / len(vtrues) * 100
-    # print(f'\nEpoch 0/{EPOCHS} validation_acc={vacc:.3f} validation_loss={vacc:.4f}')
+    avg_vloss, vcorrect, vpreds, vtrues = model.evaluate(dataloaderValid)
+    vacc = vcorrect / len(vtrues) * 100
+    t_avg_vloss, t_vcorrect, t_vpreds, t_vtrues = model.evaluate(dataloaderTrain)
+    t_vacc = vcorrect / len(vtrues) * 100
+
+    row = pd.DataFrame([{'epoch': 0, 'train_loss': t_avg_vloss, 'train_accuracy': t_vacc,
+                         'validation_loss': avg_vloss, 'validation_accuracy': vacc}])
+    row.to_csv(PROGRESS_SAVE, mode='w',
+               header=True, index=False)
+    print(f'\nEpoch 0/{EPOCHS}  train_acc={t_vacc:.3f}  validation_acc={vacc:.3f}  train_loss={t_avg_vloss:.4f}  validation_loss={avg_vloss:.4f}')
 
     for epoch in range(1, EPOCHS+1):
-        print(f"\nepoch {epoch}")
+        patience += 1
+
+        print(f"\nepoch {epoch}   patience {patience}")
 
         last_train_loss, last_train_acc = model.train_one_epoch(optimalizer, epoch, dataloaderTrain)
 
@@ -233,14 +249,19 @@ if __name__ == "__main__":
 
         row = pd.DataFrame([{'epoch': epoch, 'train_loss': last_train_loss, 'train_accuracy': last_train_acc,
                              'validation_loss': avg_vloss, 'validation_accuracy': vacc}])
-        row.to_csv(PROGRESS_SAVE, mode='a' if epoch > 1 else 'w',
-                   header=(epoch == 1), index=False)
+        row.to_csv(PROGRESS_SAVE, mode='a',
+                   header=False, index=False)
 
         if vacc > best_valid:
             best_valid = vacc
-            torch.save({'model_state_dict': copy.deepcopy(model.state_dict())},
+            torch.save({'model_state_dict': copy.deepcopy(model.state_dict()),
+                        'learning_rate': LEARNING_RATE},
                        BEST_MODEL_SAVE)
 
             print(f"Better model saved to {BEST_MODEL_SAVE}")
+            patience = 0
+        if(patience > PATIENCE_MAX):
+            print(f"NO IMPROVEMENT FOR MORE THAN {patience} EPOCHS\nT E R M I N A T I N G")
+            break
 
 
