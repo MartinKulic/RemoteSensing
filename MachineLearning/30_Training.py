@@ -5,10 +5,12 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 import torch
+from rasterio._io import Enum
 from torch import nn
 import rasterio as rio
 from torch.utils.data import Dataset, DataLoader
 
+from MachineLearning.PreprocessingStrategy import ProcessStrategy, AllBandsStrategy, NDVIStrategy
 from MachineLearning.RNN_demo import LEARNING_RATE
 
 TRAIN_PATH = "/home/main/repositories/RemoteSensing/MachineLearning/dataset/train.csv"
@@ -16,8 +18,12 @@ VALID_PATH = "/home/main/repositories/RemoteSensing/MachineLearning/dataset/vali
 SPECTRAIL_INVENTORY = "/home/main/repositories/RemoteSensing/Qarterly_mosaics_30m_VelkaFatra/inventory.csv"
 
 
+
 class QuarterBandsDataset(Dataset):
-    def __init__(self, spectral_bands_inventory:str, data_set:str) -> None:
+
+
+
+    def __init__(self, spectral_bands_inventory:str, data_set:str, processStrategy:ProcessStrategy) -> None:
         super().__init__()
 
         self.bands_inventory = pd.read_csv(spectral_bands_inventory, sep=';')
@@ -29,6 +35,8 @@ class QuarterBandsDataset(Dataset):
         self.data_set = pd.read_csv(data_set, sep=';')
 
         self.bands = []
+
+        self.process_strategy = processStrategy
 
 
         for y in years:
@@ -56,10 +64,10 @@ class QuarterBandsDataset(Dataset):
 
         year_to_index = int(year)-self.min_band_year
 
-        #bands_to_ret = self.bands[year_to_index - 2: year_to_index + 2,: posX, posY]
+        bands_to_ret = self.bands[year_to_index - 2 : year_to_index + 2, :, posX, posY]
 
-        for y in range(year_to_index - 2, year_to_index + 2):
-            bands_to_ret.append(self.bands[y, : , posX, posY]) # for point at [posX, posY] [year, band]
+        # for y in range(year_to_index - 2, year_to_index + 2):
+        #    bands_to_ret.append(self.bands[y, : , posX, posY]) # for point at [posX, posY] [year, band]
         # for y in range(year_to_index-2, year_to_index+2):
         #     bands_in_year_paths = self.bands_inventory[self.bands_inventory["Year"]==year].sort_values(by="Band")["Path"]
         #     bands_in_year = []
@@ -70,9 +78,12 @@ class QuarterBandsDataset(Dataset):
         #
         #     bands.append(bands_in_year)
 
-        bands_to_ret = np.array(bands_to_ret)
+        #bands_to_ret = np.array(bands_to_ret)
+
+        out_ready = self.process_strategy.preprocess(bands_to_ret)
+
         bands_tenser = torch.tensor(
-            QuarterBandsDataset.digitalN_to_reflectance(bands_to_ret),
+            out_ready,
             dtype=torch.float32
         )
 
@@ -80,9 +91,7 @@ class QuarterBandsDataset(Dataset):
 
         return bands_tenser, label_tensor
 
-    @staticmethod
-    def digitalN_to_reflectance(values:np.ndarray) -> np.ndarray:
-        return values/1000
+
 
 
 
@@ -92,10 +101,10 @@ class MyGRU(nn.Module):
     NUM_LAYER = 1
     DROPOUT = 0.0
 
-    def __init__(self, loss_fn):
+    def __init__(self, loss_fn, features):
         super().__init__()
 
-        self.gru = nn.GRU(input_size=4, hidden_size=MyGRU.HIDDEN_SIZE, num_layers=MyGRU.NUM_LAYER, dropout=MyGRU.DROPOUT, batch_first=True)
+        self.gru = nn.GRU(input_size=features, hidden_size=MyGRU.HIDDEN_SIZE, num_layers=MyGRU.NUM_LAYER, dropout=MyGRU.DROPOUT, batch_first=True)
         self.head = nn.Linear(MyGRU.HIDDEN_SIZE, 1)
 
         self.device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
@@ -107,14 +116,10 @@ class MyGRU(nn.Module):
         return self.head(h[-1]).squeeze(-1)
 
     def train_one_epoch(self, optimizer, epoch:int, data_loader:DataLoader):
-        # total_loss = 0.0
-        # correct = 0
-        # total = 0
 
         running_loss = 0.0
-        last_loss = 0.0
-        running_acc = 0.0
-        last_acc = 0.0
+        total_correct = 0
+        total_samples = 0
 
         self.train()
         for i, (x, y) in enumerate(data_loader):
@@ -128,29 +133,20 @@ class MyGRU(nn.Module):
             loss.backward()
             optimizer.step()
 
-            # total_loss += loss.item()
-            # predictions = self.prediction_handle(logits)
-            # correct += predictions.eq(y.view_as(predictions)).sum().item()
-            # total += data_loader.batch_size
-
-            running_loss += loss.item()
+            running_loss += loss.item() * x.size(0)
 
             pred = self.prediction_handle(logits)
+            total_correct += pred.eq(y.view_as(pred)).sum().item()
+            total_samples += y.size(0)
 
-            correct = pred.eq(y.view_as(pred)).sum().item()
-            running_acc += correct / len(y) * 100
             if i % 100 == 99:
-                last_loss = running_loss / 100
-                last_acc = running_acc / 100
-                running_loss = 0.0
-                running_acc = 0.0
                 print("*", end="")
-                # print(
-                #     f"\nTrain Epoch {epoch + 1}: batch {i} - {(i * data_loader.batch_size)}/{len(data_loader.dataset)}, loss: {last_loss:.4f}, acc: {last_acc:.4f}%")
 
 
-        # return total_loss / total, correct / total * 100
-        return last_loss, last_acc
+        avg_loss = running_loss / total_samples
+        avg_acc = total_correct / total_samples * 100
+        return avg_loss, avg_acc
+        # return last_loss, last_acc
 
 
 
@@ -190,9 +186,12 @@ class MyGRU(nn.Module):
 
 if __name__ == "__main__":
     EPOCHS = 100
-    LEARNING_RATE = 0.0005
+    LEARNING_RATE = 0.001
     patience = 0
     PATIENCE_MAX = 10
+    MIN_IMPROVEMENT = 0.01
+
+    PROCESS_STRATEGY = NDVIStrategy()
 
     curTime = datetime.now()
 
@@ -204,9 +203,9 @@ if __name__ == "__main__":
 
     print(f"Base directory: {BASE_DIR}")
 
-    dsTrain = QuarterBandsDataset(SPECTRAIL_INVENTORY, TRAIN_PATH)
+    dsTrain = QuarterBandsDataset(SPECTRAIL_INVENTORY, TRAIN_PATH, PROCESS_STRATEGY)
     dataloaderTrain = DataLoader(dsTrain, batch_size=64, shuffle=True)
-    dsValid = QuarterBandsDataset(SPECTRAIL_INVENTORY, VALID_PATH)
+    dsValid = QuarterBandsDataset(SPECTRAIL_INVENTORY, VALID_PATH, PROCESS_STRATEGY)
     dataloaderValid = DataLoader(dsValid, batch_size=64, shuffle=False)
 
     device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
@@ -214,11 +213,12 @@ if __name__ == "__main__":
 
 
     loss_fn = nn.BCEWithLogitsLoss()
-    model = MyGRU(loss_fn).to(device)
+    model = MyGRU(loss_fn, PROCESS_STRATEGY.num_of_features()).to(device)
     optimalizer = torch.optim.Adam(model.parameters(), lr=LEARNING_RATE)
 
 
     best_valid = -1
+    best_saved = -1
 
     print("\nEvaluating...")
     avg_vloss, vcorrect, vpreds, vtrues = model.evaluate(dataloaderValid)
@@ -252,14 +252,19 @@ if __name__ == "__main__":
         row.to_csv(PROGRESS_SAVE, mode='a',
                    header=False, index=False)
 
-        if vacc > best_valid:
-            best_valid = vacc
+        if vacc > best_saved:
             torch.save({'model_state_dict': copy.deepcopy(model.state_dict()),
-                        'learning_rate': LEARNING_RATE},
+                        'learning_rate': LEARNING_RATE,
+                        'process_strategy': PROCESS_STRATEGY.id,
+                        },
                        BEST_MODEL_SAVE)
-
+            best_saved = vacc
             print(f"Better model saved to {BEST_MODEL_SAVE}")
+
+        if vacc - best_valid >= MIN_IMPROVEMENT:
             patience = 0
+            best_valid = vacc
+
         if(patience > PATIENCE_MAX):
             print(f"NO IMPROVEMENT FOR MORE THAN {patience} EPOCHS\nT E R M I N A T I N G")
             break
