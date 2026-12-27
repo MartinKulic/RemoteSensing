@@ -5,13 +5,11 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 import torch
-from rasterio._io import Enum
 from torch import nn
 import rasterio as rio
 from torch.utils.data import Dataset, DataLoader
 
-from MachineLearning.PreprocessingStrategy import ProcessStrategy, AllBandsStrategy, NDVIStrategy
-from MachineLearning.RNN_demo import LEARNING_RATE
+from PreprocessingStrategy import ProcessStrategy, AllBandsStrategy, NDVIStrategy
 
 TRAIN_PATH = "/home/main/repositories/RemoteSensing/MachineLearning/dataset/train.csv"
 VALID_PATH = "/home/main/repositories/RemoteSensing/MachineLearning/dataset/valid.csv"
