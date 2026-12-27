@@ -138,7 +138,7 @@ class MyGRU(nn.Module):
             total_samples += y.size(0)
 
             if i % 100 == 99:
-                print("*", end="")
+                print("*", end="", flush=True)
 
 
         avg_loss = running_loss / total_samples
@@ -173,7 +173,7 @@ class MyGRU(nn.Module):
                 correct += pred.eq(target.view_as(pred)).sum().item()
 
                 if(i%100==99):
-                    print("*", end="")
+                    print("*", end="", flush=True)
 
         avg_vloss = running_vloss / len(loader)
         return avg_vloss, correct, predictions, trues
@@ -189,7 +189,7 @@ if __name__ == "__main__":
     PATIENCE_MAX = 10
     MIN_IMPROVEMENT = 0.01
 
-    PROCESS_STRATEGY = NDVIStrategy()
+    PROCESS_STRATEGY = NDVIStrategy.NDTIStrategy()
 
     curTime = datetime.now()
 
@@ -202,9 +202,19 @@ if __name__ == "__main__":
     print(f"Base directory: {BASE_DIR}")
 
     dsTrain = QuarterBandsDataset(SPECTRAIL_INVENTORY, TRAIN_PATH, PROCESS_STRATEGY)
-    dataloaderTrain = DataLoader(dsTrain, batch_size=64, shuffle=True)
+    dataloaderTrain = DataLoader(dsTrain, batch_size=64, shuffle=True,
+                                 num_workers=4,
+                                 pin_memory=True,
+                                 prefetch_factor=2,
+                                 persistent_workers=True,
+                                 )
     dsValid = QuarterBandsDataset(SPECTRAIL_INVENTORY, VALID_PATH, PROCESS_STRATEGY)
-    dataloaderValid = DataLoader(dsValid, batch_size=64, shuffle=False)
+    dataloaderValid = DataLoader(dsValid, batch_size=124, shuffle=False,
+                                 num_workers=2,
+                                 pin_memory=True,
+                                 prefetch_factor=2,
+                                 persistent_workers=True,
+                                 )
 
     device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
     print(device)

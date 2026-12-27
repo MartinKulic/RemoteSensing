@@ -81,3 +81,20 @@ class NDVIStrategy(ProcessStrategy):
         return  ((nir-red)/div).reshape(-1, 1)
 
 
+    class NDTIStrategy(ProcessStrategy):
+        @classmethod
+        def id(cls) -> str:
+            return "NDTI"
+
+        @classmethod
+        def num_of_features(cls) -> int:
+            return 1
+
+        def preprocess(self, in_data: NDArray[np.floating]) -> NDArray[np.floating]:
+            red = in_data[:, BandIndex_l3.RED]
+            green = in_data[:, BandIndex_l3.GREEN]
+
+            div = red+green
+            # NO zero test
+            return (red-green)/(div)
+
