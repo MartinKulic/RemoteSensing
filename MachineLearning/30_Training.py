@@ -9,7 +9,8 @@ from torch import nn
 import rasterio as rio
 from torch.utils.data import Dataset, DataLoader
 
-from PreprocessingStrategy import ProcessStrategy, AllBandsStrategy, NDVIStrategy
+from ProcessingStrategy import NDWI_waterStrategy
+from ProcessingStrategy import ProcessStrategy, AllBandsStrategy, NDVIStrategy
 
 TRAIN_PATH = "/home/main/repositories/RemoteSensing/MachineLearning/dataset/train.csv"
 VALID_PATH = "/home/main/repositories/RemoteSensing/MachineLearning/dataset/valid.csv"
@@ -189,7 +190,7 @@ if __name__ == "__main__":
     PATIENCE_MAX = 10
     MIN_IMPROVEMENT = 0.01
 
-    PROCESS_STRATEGY = NDVIStrategy.get_strategy("NDWI_water")
+    PROCESS_STRATEGY = NDVIStrategy()
 
     curTime = datetime.now()
 
@@ -203,7 +204,7 @@ if __name__ == "__main__":
 
     dsTrain = QuarterBandsDataset(SPECTRAIL_INVENTORY, TRAIN_PATH, PROCESS_STRATEGY)
     dataloaderTrain = DataLoader(dsTrain, batch_size=64, shuffle=True,
-                                 num_workers=2,
+                                 num_workers=4,
                                  pin_memory=True,
                                  prefetch_factor=2,
                                  persistent_workers=True,
@@ -212,7 +213,7 @@ if __name__ == "__main__":
     dataloaderValid = DataLoader(dsValid, batch_size=124, shuffle=False,
                                  num_workers=2,
                                  pin_memory=True,
-                                 prefetch_factor=1,
+                                 prefetch_factor=2,
                                  persistent_workers=True,
                                  )
 

@@ -52,15 +52,15 @@ class ProcessStrategy(ABC):
     def num_of_features(cls) -> int:
         raise NotImplementedError
 
-    _all_strategies: dict[str, ProcessStrategy] = {}
+    _all_strategies: dict[str, type[ProcessStrategy]] = {}
 
     def __init_subclass__(cls, **kwargs) -> None:
         super().__init_subclass__(**kwargs)
-        cls._all_strategies[cls.id()] = type[cls]
+        ProcessStrategy._all_strategies[cls.id()] = cls
 
     @classmethod
-    def get_strategy(cls, strategy_id: str) -> ProcessStrategy:
-        return cls._all_strategies[strategy_id]
+    def get_strategy(cls, strategy_id: str) -> type[ProcessStrategy]:
+        return ProcessStrategy._all_strategies[strategy_id]
 
     @abstractmethod
     def preprocess(self, in_data: NDArray[np.floating]) -> NDArray[np.floating]:
