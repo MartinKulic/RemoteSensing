@@ -189,7 +189,7 @@ if __name__ == "__main__":
     PATIENCE_MAX = 10
     MIN_IMPROVEMENT = 0.01
 
-    PROCESS_STRATEGY = NDVIStrategy.NDTIStrategy()
+    PROCESS_STRATEGY = NDVIStrategy.get_strategy("NDWI_water")
 
     curTime = datetime.now()
 
@@ -203,7 +203,7 @@ if __name__ == "__main__":
 
     dsTrain = QuarterBandsDataset(SPECTRAIL_INVENTORY, TRAIN_PATH, PROCESS_STRATEGY)
     dataloaderTrain = DataLoader(dsTrain, batch_size=64, shuffle=True,
-                                 num_workers=4,
+                                 num_workers=2,
                                  pin_memory=True,
                                  prefetch_factor=2,
                                  persistent_workers=True,
@@ -212,7 +212,7 @@ if __name__ == "__main__":
     dataloaderValid = DataLoader(dsValid, batch_size=124, shuffle=False,
                                  num_workers=2,
                                  pin_memory=True,
-                                 prefetch_factor=2,
+                                 prefetch_factor=1,
                                  persistent_workers=True,
                                  )
 
@@ -263,7 +263,7 @@ if __name__ == "__main__":
         if vacc > best_saved:
             torch.save({'model_state_dict': copy.deepcopy(model.state_dict()),
                         'learning_rate': LEARNING_RATE,
-                        'process_strategy': PROCESS_STRATEGY.id,
+                        'process_strategy': PROCESS_STRATEGY.id(),
                         },
                        BEST_MODEL_SAVE)
             best_saved = vacc
