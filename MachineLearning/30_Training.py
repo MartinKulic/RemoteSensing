@@ -9,8 +9,9 @@ from torch import nn
 import rasterio as rio
 from torch.utils.data import Dataset, DataLoader
 
-from ProcessingStrategy import NDWI_waterStrategy
-from ProcessingStrategy import ProcessStrategy, AllBandsStrategy, NDVIStrategy
+from MachineLearning.Models.Linear2_GRU import Linear2_GRU
+from MachineLearning.ProcessingStrategy import AllBandsStrategy
+from ProcessingStrategy import ProcessStrategy, NDVIStrategy
 
 TRAIN_PATH = "/home/main/repositories/RemoteSensing/MachineLearning/dataset/train.csv"
 VALID_PATH = "/home/main/repositories/RemoteSensing/MachineLearning/dataset/valid.csv"
@@ -91,93 +92,6 @@ class QuarterBandsDataset(Dataset):
         return bands_tenser, label_tensor
 
 
-
-
-class MyGRU(nn.Module):
-    HIDDEN_SIZE = 32
-    NUM_LAYER = 1
-    DROPOUT = 0.0
-
-    def __init__(self, loss_fn, features):
-        super().__init__()
-
-        self.gru = nn.GRU(input_size=features, hidden_size=MyGRU.HIDDEN_SIZE, num_layers=MyGRU.NUM_LAYER, dropout=MyGRU.DROPOUT, batch_first=True)
-        self.head = nn.Linear(MyGRU.HIDDEN_SIZE, 1)
-
-        self.device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
-        self.loss_fn = loss_fn
-        self.prediction_handle = lambda output: (torch.sigmoid(output) > 0.5).int()
-
-    def forward(self, x):
-        _, h = self.gru(x)
-        return self.head(h[-1]).squeeze(-1)
-
-    def train_one_epoch(self, optimizer, epoch:int, data_loader:DataLoader):
-
-        running_loss = 0.0
-        total_correct = 0
-        total_samples = 0
-
-        self.train()
-        for i, (x, y) in enumerate(data_loader):
-            x, y = x.to(self.device), y.to(self.device)
-
-            optimalizer.zero_grad()
-
-            logits = self(x)
-
-            loss = self.loss_fn(logits, y)
-            loss.backward()
-            optimizer.step()
-
-            running_loss += loss.item() * x.size(0)
-
-            pred = self.prediction_handle(logits)
-            total_correct += pred.eq(y.view_as(pred)).sum().item()
-            total_samples += y.size(0)
-
-            if i % 100 == 99:
-                print("*", end="", flush=True)
-
-
-        avg_loss = running_loss / total_samples
-        avg_acc = total_correct / total_samples * 100
-        return avg_loss, avg_acc
-        # return last_loss, last_acc
-
-
-
-    def evaluate(self, loader):
-        self.eval()
-
-        running_vloss = 0.0
-        correct = 0
-        trues = []
-        predictions = []
-
-        with torch.no_grad():
-            for i, (data, target) in enumerate(loader):
-                data = data.to(self.device)
-                target = target.to(self.device)
-
-                output = self(data)
-
-                vloss = self.loss_fn(output, target)
-                running_vloss += vloss.item()
-
-                pred = self.prediction_handle(output)
-
-                predictions.extend(pred.cpu().numpy())
-                trues.extend(target.cpu().numpy())
-                correct += pred.eq(target.view_as(pred)).sum().item()
-
-                if(i%100==99):
-                    print("*", end="", flush=True)
-
-        avg_vloss = running_vloss / len(loader)
-        return avg_vloss, correct, predictions, trues
-
-
 #-----------------------------------------------
 
 
@@ -188,7 +102,7 @@ if __name__ == "__main__":
     PATIENCE_MAX = 10
     MIN_IMPROVEMENT = 0.01
 
-    PROCESS_STRATEGY = NDVIStrategy()
+    PROCESS_STRATEGY = AllBandsStrategy()
 
     curTime = datetime.now()
 
@@ -220,7 +134,7 @@ if __name__ == "__main__":
 
 
     loss_fn = nn.BCEWithLogitsLoss()
-    model = MyGRU(loss_fn, PROCESS_STRATEGY.num_of_features()).to(device)
+    model = Linear2_GRU(loss_fn, PROCESS_STRATEGY.num_of_features()).to(device)
     optimalizer = torch.optim.Adam(model.parameters(), lr=LEARNING_RATE)
 
 
@@ -261,6 +175,7 @@ if __name__ == "__main__":
 
         if vacc > best_saved:
             torch.save({'model_state_dict': copy.deepcopy(model.state_dict()),
+                        'model_type_id': model.id(),
                         'learning_rate': LEARNING_RATE,
                         'process_strategy': PROCESS_STRATEGY.id(),
                         },
