@@ -95,7 +95,7 @@ def Test_on_validation_dataset(model_dir:Path):
 
 
 if __name__ == "__main__":
-    dirs = [p for p in Path("./Experiment2_NDVI").iterdir() if p.is_dir() and p.name.startswith("Model_")]
+    dirs = [p for p in Path("/home/main/repositories/RemoteSensing/MachineLearning/Experiment4_NDWI_water").iterdir() if p.is_dir() and p.name.startswith("Model_")]
 
     for d in dirs:
         # ------------------------------

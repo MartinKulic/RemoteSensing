@@ -93,8 +93,6 @@ class QuarterBandsDataset(Dataset):
 
 
 
-
-
 class MyGRU(nn.Module):
     HIDDEN_SIZE = 32
     NUM_LAYER = 1

@@ -23,7 +23,7 @@ class BandIndex_l3(IntEnum):
     MNDWI : 
         (GREEN - SWIR) / (GREEN + SWIR)
     
-    NDWI :
+    dva :
         (NIR - SWIR) / (NIR + SWIR)   <- for agricultural monitoring
         ???
         (GREEN - NIR) / (GREEN + NIR) <- for waterbody detection 
